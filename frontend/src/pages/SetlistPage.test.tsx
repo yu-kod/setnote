@@ -402,6 +402,37 @@ describe("SetlistPage", () => {
   });
 });
 
+describe("SetlistPage いいねの案内", () => {
+  const hint = "気に入った曲にいいねできます";
+
+  it("まだ何もいいねしていない閲覧者には、いいねできることを一言で案内する", async () => {
+    mockFetch.mockResolvedValue(buildLikableSetlist());
+    renderWithProviders(<SetlistPage />);
+
+    expect(await screen.findByText(hint)).toBeInTheDocument();
+  });
+
+  it("いいねすると案内を消す（分かった人には出し続けない）", async () => {
+    mockFetch.mockResolvedValue(buildLikableSetlist());
+    mockLikeTrack.mockResolvedValue(3);
+    const user = userEvent.setup();
+    renderWithProviders(<SetlistPage />);
+
+    await user.click(await screen.findByRole("button", { name: "Song Aにいいね" }));
+
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  });
+
+  it("このセットリストでいいね済みの閲覧者には案内を出さない", async () => {
+    localStorage.setItem("setnote_liked_abc123", JSON.stringify(["t1"]));
+    mockFetch.mockResolvedValue(buildLikableSetlist());
+    renderWithProviders(<SetlistPage />);
+
+    await screen.findByRole("button", { name: "Song Aにいいね" });
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+  });
+});
+
 describe("SetlistPage サムネイル", () => {
   function buildSetlistWithLinks() {
     return buildPublicSetlist({
