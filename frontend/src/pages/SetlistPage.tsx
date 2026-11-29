@@ -191,11 +191,20 @@ export default function SetlistPage() {
       {selected ? (
         <div className={listView ? "" : "space-y-4"}>
           {!listView && (
-            <div className="flex justify-end">
+            <div className="flex items-center gap-3">
+              {/* ハートが「件数の表示」に見えて押せると伝わらないため、
+                  まだいいねしていない閲覧者にだけ一言添える。一度押せば消える。 */}
+              {liked.size === 0 && (
+                <p className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                  <Heart aria-hidden="true" className="size-3.5 shrink-0" />
+                  気に入った曲にいいねできます
+                </p>
+              )}
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
+                className="ml-auto shrink-0"
                 onClick={() => {
                   setGuideDismissed(false);
                   setSearchParams({ view: "list" });
@@ -305,15 +314,24 @@ export default function SetlistPage() {
                       onClick={() => handleToggleLike(track.id)}
                       aria-label={`${track.title}にいいね`}
                       aria-pressed={alreadyLiked}
-                      className={`flex shrink-0 items-center gap-1 px-3 text-xs transition-colors ${
-                        alreadyLiked ? "text-primary" : "text-muted-foreground"
-                      } ${active ? "bg-muted" : "hover:bg-muted/50"}`}
+                      className={`flex shrink-0 items-center px-2 text-xs transition-colors ${
+                        active ? "bg-muted" : "hover:bg-muted/50"
+                      }`}
                     >
-                      <Heart
-                        aria-hidden="true"
-                        className={`size-4 ${alreadyLiked ? "fill-primary text-primary" : ""}`}
-                      />
-                      <span className="tabular-nums">{likeCounts[track.id] ?? 0}</span>
+                      {/* 枠で囲んでボタンの形にする（裸のハートと数字は件数の表示に見える）。 */}
+                      <span
+                        className={`flex items-center gap-1 rounded-full border px-2 py-0.5 ${
+                          alreadyLiked
+                            ? "border-primary/50 bg-primary/10 text-primary"
+                            : "text-foreground/80"
+                        }`}
+                      >
+                        <Heart
+                          aria-hidden="true"
+                          className={`size-4 ${alreadyLiked ? "fill-primary text-primary" : ""}`}
+                        />
+                        <span className="tabular-nums">{likeCounts[track.id] ?? 0}</span>
+                      </span>
                     </button>
                   )}
                 </li>
