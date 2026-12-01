@@ -128,3 +128,42 @@ test.describe("公開ページの一覧表示", () => {
     await expect(page.locator("footer")).toHaveCount(0);
   });
 });
+
+test.describe("公開ページの曲リストの揃い", () => {
+  // サムネイルのない曲・BLEND の曲・桁の違う曲番号が混ざっても、曲名の書き出しが縦に揃うこと。
+  const TRACKS = 12;
+
+  /** 曲リスト内の、指定した文言の要素の左端（px）を全曲分返す。 */
+  async function leftEdges(page: Page, label: (n: number) => string) {
+    const list = page.locator("ol");
+    const edges: number[] = [];
+    for (let n = 1; n <= TRACKS; n++) {
+      const box = await list.getByText(label(n), { exact: true }).boundingBox();
+      edges.push(Math.round(box!.x));
+    }
+    return edges;
+  }
+
+  test("通常表示で曲名の開始位置が揃う", async ({ page }) => {
+    await mockApi(page, { trackCount: TRACKS, longTitles: false, mixedLinks: true });
+    await page.goto("/s/demo");
+
+    expect(new Set(await leftEdges(page, (n) => `テスト楽曲 ${n}`)).size).toBe(1);
+  });
+
+  test("通常表示で作者名の開始位置が揃う", async ({ page }) => {
+    await mockApi(page, { trackCount: TRACKS, longTitles: false, mixedLinks: true });
+    await page.goto("/s/demo");
+
+    expect(new Set(await leftEdges(page, (n) => `アーティスト ${n}`)).size).toBe(1);
+  });
+
+  test("一覧表示で曲名の開始位置が揃う", async ({ page }) => {
+    await mockApi(page, { trackCount: TRACKS, longTitles: false, mixedLinks: true });
+    await page.goto("/s/demo?view=list");
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(page.getByRole("dialog")).toBeHidden();
+
+    expect(new Set(await leftEdges(page, (n) => `テスト楽曲 ${n}`)).size).toBe(1);
+  });
+});

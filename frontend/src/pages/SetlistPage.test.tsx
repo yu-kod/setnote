@@ -498,6 +498,28 @@ describe("SetlistPage サムネイル", () => {
     ).toBeInTheDocument();
   });
 
+  // サムネイルのある曲とない曲で曲名の書き出しがずれないよう、ない曲にも同じ幅の空き枠を置く。
+  it("サムネイルのある曲が混ざるときは、ない曲にも同じ幅の空き枠を置く", async () => {
+    mockFetch.mockResolvedValue(buildSetlistWithLinks());
+    renderWithProviders(<SetlistPage />);
+
+    const items = within(await screen.findByRole("list")).getAllByRole("listitem");
+    expect(within(items[2]).getByTestId("thumbnail-placeholder")).toBeInTheDocument();
+    expect(within(items[0]).queryByTestId("thumbnail-placeholder")).not.toBeInTheDocument();
+  });
+
+  it("どの曲にもサムネイルがないときは空き枠を置かず左に詰める", async () => {
+    const setlist = buildSetlistWithLinks();
+    mockFetch.mockResolvedValue({
+      ...setlist,
+      tracks: setlist.tracks.map((t) => ({ ...t, songLink: "" })),
+    });
+    renderWithProviders(<SetlistPage />);
+
+    await screen.findByText("No Link Song");
+    expect(screen.queryByTestId("thumbnail-placeholder")).not.toBeInTheDocument();
+  });
+
   it("リンクのないトラックではサムネイルを表示しない", async () => {
     mockFetch.mockResolvedValue(buildSetlistWithLinks());
     renderWithProviders(<SetlistPage />);

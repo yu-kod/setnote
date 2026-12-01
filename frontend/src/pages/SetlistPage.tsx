@@ -137,6 +137,9 @@ export default function SetlistPage() {
   const thumbnail = thumbnailSizeFor(fontSize);
   const rowPadding = rowPaddingFor(fontSize);
   const groups = groupTracks(tracks);
+  const hasThumbnails = tracks.some((t) => getThumbnailProxyUrl(t.songLink) !== null);
+  // 「10.」のように最大桁数＋ピリオドが入る幅。
+  const numberWidth = `${String(groups.length).length + 1}ch`;
   const trackNumber = new Map<string, number>();
   groups.forEach((group, gi) => {
     for (const t of group) trackNumber.set(t.id, gi + 1);
@@ -235,7 +238,10 @@ export default function SetlistPage() {
           </Dialog>
 
           {/* 目次：全曲を一覧表示。行をタップすると下のプレイヤーが切り替わる。
-              背景より一段明るい面（bg-card）に載せて、上のセットリスト名との境目を作る。 */}
+              背景より一段明るい面（bg-card）に載せて、上のセットリスト名との境目を作る。
+              行は「サムネイル枠｜曲番号｜曲名と作者名｜いいね」の固定の列で組む。
+              曲番号・曲名・作者名をそれぞれ横並びの要素にすると、文字数に応じて幅を
+              奪い合い、行ごとに書き出し位置がばらつくため、曲名と作者名は1つの塊にまとめる。 */}
           <ol ref={measureList} className="overflow-hidden rounded-md border bg-card">
             {tracks.map((track, i) => {
               // 一覧表示では選択の概念がないため、ハイライトも出さない。
@@ -247,18 +253,19 @@ export default function SetlistPage() {
               const prevTrack = tracks[i - 1];
               const isGroupedWithPrev =
                 prevTrack && track.groupId != null && prevTrack.groupId === track.groupId;
-              // 行の中身は通常表示と一覧表示で共通。包む要素だけが変わる。
-              const rowContent = (
-                <>
-                  <span className="text-muted-foreground">{trackNumber.get(track.id)}.</span>
-                  <span className="font-medium">{track.title}</span>
-                  {track.artist && <span className="text-muted-foreground">— {track.artist}</span>}
-                  {isGroupedWithPrev && (
-                    <span className="shrink-0 rounded bg-primary/10 px-1 py-0.5 text-[0.7em] font-semibold text-primary">
-                      BLEND
-                    </span>
-                  )}
-                </>
+              const blendBadge = isGroupedWithPrev && (
+                <span className="ml-1.5 inline-block rounded bg-primary/10 px-1 py-0.5 align-middle text-[0.7em] leading-none font-semibold text-primary">
+                  BLEND
+                </span>
+              );
+              // 曲番号は最大桁数ぶんの幅を取って右揃えにし、9曲目と10曲目で曲名がずれないようにする。
+              const number = (
+                <span
+                  style={{ minWidth: numberWidth }}
+                  className="shrink-0 text-right text-muted-foreground tabular-nums"
+                >
+                  {trackNumber.get(track.id)}.
+                </span>
               );
               return (
                 <li
@@ -266,19 +273,25 @@ export default function SetlistPage() {
                   // 一覧表示は全曲を1画面に収めるため文字サイズを絞る。
                   // 高さは指定せず中身に合わせる（折り返した行はその分だけ高くなる）。
                   style={listView ? { fontSize } : undefined}
-                  className={`flex items-stretch ${i > 0 && !isGroupedWithPrev ? "border-t" : ""}`}
+                  className={`relative flex items-stretch ${
+                    i > 0 && !isGroupedWithPrev ? "border-t" : ""
+                  } ${active ? "bg-muted" : ""}`}
                 >
+                  {/* BLEND の目印は行の左端に重ねる。幅を取ると、その行だけ中身が右にずれる。 */}
                   {track.groupId != null && (
-                    <div className="w-1 shrink-0 bg-primary" aria-hidden="true" />
+                    <div
+                      className="absolute inset-y-0 left-0 z-10 w-1 bg-primary"
+                      aria-hidden="true"
+                    />
                   )}
-                  {thumbnailUrl && (
+                  {/* サムネイルのある曲が1曲でもあれば、ない曲にも同じ大きさの空き枠を置いて
+                      曲名の書き出しを揃える。1曲もなければ枠ごと省いて左に詰める。 */}
+                  {thumbnailUrl ? (
                     <a
                       href={track.songLink}
                       target="_blank"
                       rel="noreferrer"
-                      className={`flex shrink-0 items-center transition-colors ${
-                        active ? "bg-muted" : "hover:bg-muted/50"
-                      }`}
+                      className="flex shrink-0 items-center transition-colors hover:bg-muted/50"
                     >
                       <img
                         src={thumbnailUrl}
@@ -288,24 +301,59 @@ export default function SetlistPage() {
                         className={`object-cover ${listView ? "" : "h-9 w-16"}`}
                       />
                     </a>
+                  ) : (
+                    hasThumbnails && (
+                      <div
+                        data-testid="thumbnail-placeholder"
+                        aria-hidden="true"
+                        style={listView ? { width: thumbnail.width } : undefined}
+                        className={`shrink-0 ${listView ? "" : "w-16"}`}
+                      />
+                    )
                   )}
                   {listView ? (
+                    // 一覧表示は高さを節約するため、作者名を曲名の後ろに続けて1つの文として流す。
                     <div
                       style={{ paddingBlock: rowPadding }}
-                      className="flex min-w-0 flex-1 items-center gap-2 px-2 leading-tight"
+                      className="flex min-w-0 flex-1 items-center px-2 leading-tight"
                     >
-                      {rowContent}
+                      <div className="flex min-w-0 items-baseline gap-2">
+                        {number}
+                        <p className="min-w-0 break-words">
+                          <span className="font-medium">{track.title}</span>
+                          {track.artist && (
+                            // ダッシュは作者名とくっつけ、行末にダッシュだけが取り残されないようにする。
+                            <span className="text-muted-foreground">
+                              {" "}
+                              {`—\u00A0${track.artist}`}
+                            </span>
+                          )}
+                          {blendBadge}
+                        </p>
+                      </div>
                     </div>
                   ) : (
+                    // 通常表示は曲名の下に作者名を置き、どの行でも作者名が同じ位置から始まるようにする。
                     <button
                       type="button"
                       onClick={() => handleSelect(track.id)}
                       aria-current={active ? "true" : undefined}
-                      className={`flex flex-1 items-baseline gap-2 px-3 py-1.5 text-left text-sm transition-colors ${
-                        active ? "bg-muted" : "hover:bg-muted/50"
-                      }`}
+                      className="flex min-w-0 flex-1 items-center px-3 py-1.5 text-left text-sm transition-colors hover:bg-muted/50"
                     >
-                      {rowContent}
+                      <span className="flex min-w-0 items-baseline gap-2">
+                        {number}
+                        <span className="min-w-0 break-words">
+                          <span className="block">
+                            <span className="font-medium">{track.title}</span>
+                            {blendBadge}
+                          </span>
+                          {track.artist && (
+                            <span className="block text-xs text-muted-foreground">
+                              {track.artist}
+                            </span>
+                          )}
+                        </span>
+                      </span>
                     </button>
                   )}
                   {!listView && (
@@ -314,9 +362,7 @@ export default function SetlistPage() {
                       onClick={() => handleToggleLike(track.id)}
                       aria-label={`${track.title}にいいね`}
                       aria-pressed={alreadyLiked}
-                      className={`flex shrink-0 items-center px-2 text-xs transition-colors ${
-                        active ? "bg-muted" : "hover:bg-muted/50"
-                      }`}
+                      className="flex shrink-0 items-center px-2 text-xs transition-colors hover:bg-muted/50"
                     >
                       {/* 枠で囲んでボタンの形にする（裸のハートと数字は件数の表示に見える）。 */}
                       <span
@@ -330,7 +376,10 @@ export default function SetlistPage() {
                           aria-hidden="true"
                           className={`size-4 ${alreadyLiked ? "fill-primary text-primary" : ""}`}
                         />
-                        <span className="tabular-nums">{likeCounts[track.id] ?? 0}</span>
+                        {/* 件数の桁でボタンの幅が変わると、行ごとに曲名の折り返し位置がずれる。 */}
+                        <span className="min-w-[2ch] text-center tabular-nums">
+                          {likeCounts[track.id] ?? 0}
+                        </span>
                       </span>
                     </button>
                   )}
