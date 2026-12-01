@@ -24,22 +24,29 @@ export type Track = {
  * longTitles: 折り返しを起こす極端に長い曲名にする（既定）。
  * 実際のセットリストに近い長さで確かめたいときだけ false にする。
  */
-export function buildTracks(count: number, { longTitles = true } = {}): Track[] {
+/**
+ * mixedLinks: 実際のセットリストのように、楽曲リンク（＝サムネイル）のない曲と
+ * BLEND（2曲同時再生）の曲を混ぜる。行の揃いを確かめるときに使う。
+ */
+export function buildTracks(
+  count: number,
+  { longTitles = true, mixedLinks = false } = {}
+): Track[] {
   return Array.from({ length: count }, (_, i) => ({
     id: `t${i + 1}`,
     title: longTitles
       ? `テスト楽曲 ${i + 1} — とても長いタイトルでも折り返されること`
       : `テスト楽曲 ${i + 1}`,
     artist: `アーティスト ${i + 1}`,
-    songLink: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    songLink: mixedLinks && i % 3 === 2 ? "" : "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
     source: "",
     customFields: [],
-    groupId: null,
+    groupId: mixedLinks && (i === 3 || i === 4) ? "g1" : null,
   }));
 }
 
-export function buildSetlist(trackCount: number, { longTitles = true } = {}) {
-  const tracks = buildTracks(trackCount, { longTitles });
+export function buildSetlist(trackCount: number, { longTitles = true, mixedLinks = false } = {}) {
+  const tracks = buildTracks(trackCount, { longTitles, mixedLinks });
   return {
     id: "demo",
     userId: "u1",
@@ -70,9 +77,13 @@ function fakeAccessToken(groups: string[]): string {
 
 export async function mockApi(
   page: Page,
-  { trackCount = 12, longTitles = true }: { trackCount?: number; longTitles?: boolean } = {}
+  {
+    trackCount = 12,
+    longTitles = true,
+    mixedLinks = false,
+  }: { trackCount?: number; longTitles?: boolean; mixedLinks?: boolean } = {}
 ) {
-  const setlist = buildSetlist(trackCount, { longTitles });
+  const setlist = buildSetlist(trackCount, { longTitles, mixedLinks });
 
   // glob だと dev サーバーが配信する src/api/ 配下のモジュールまで巻き込むため、
   // パス名で /api/ 配下だけを厳密に拾う。
