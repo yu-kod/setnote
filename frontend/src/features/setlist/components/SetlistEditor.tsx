@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import NotFoundPage from "@/pages/NotFoundPage";
 import { AddTrackForm } from "./AddTrackForm";
-import { ImageTrackImport } from "./ImageTrackImport";
+import { TrackImportDialog } from "./TrackImportDialog";
 import { VocadbSearch } from "./VocadbSearch";
 import { TrackCard } from "./TrackCard";
 import { toggleGroup } from "../trackGroup";
@@ -450,9 +450,12 @@ export function SetlistEditor({ id }: { id: string }) {
             );
           })}
         </Sortable>
-        <AddTrackForm onAdd={addTrack} />
-        <ImageTrackImport onImport={importTracks} />
-        <VocadbSearch onAdd={addTrack} />
+        {/* 1曲ずつ足す（手入力・VocaDB）と、まとめて取り込む（テキスト・rekordbox・画像）の3つの入口。 */}
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+          <AddTrackForm onAdd={addTrack} />
+          <VocadbSearch onAdd={addTrack} />
+          <TrackImportDialog onImport={importTracks} />
+        </div>
       </div>
 
       <div className="flex items-center justify-end gap-2">
