@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fetchTrackUsage, fetchViews, fetchLikes } from "./api";
+import { fetchTrackUsage, fetchViews, fetchLikes, previewTrackRename, renameTrack } from "./api";
 import { clearSession, redirectToLogin } from "../auth/session";
 
 vi.mock("../auth/session", () => ({
@@ -104,5 +104,44 @@ describe("fetchLikes", () => {
       },
     });
     expect(result).toEqual([{ title: "Song A", artist: "DJ X", likes: 5 }]);
+  });
+});
+
+const renameInput = { fromTitle: "Wrong", toTitle: "Right", toArtist: "Artist" };
+
+describe("previewTrackRename", () => {
+  it("POSTs the rename to the preview endpoint and returns the affected setlists", async () => {
+    localStorage.setItem("setnote_access_token", "test-token");
+    const body = { setlists: [{ id: "s1", name: "Set", status: "published" }] };
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) });
+
+    const result = await previewTrackRename(renameInput);
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/analytics/track-rename/preview",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(renameInput) })
+    );
+    expect(result).toEqual(body);
+  });
+});
+
+describe("renameTrack", () => {
+  it("POSTs the rename and returns updated and conflicted setlists", async () => {
+    const body = { updated: [{ id: "s1", name: "Set", status: "draft" }], conflicts: [] };
+    mockFetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve(body) });
+
+    const result = await renameTrack(renameInput);
+
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/analytics/track-rename",
+      expect.objectContaining({ method: "POST", body: JSON.stringify(renameInput) })
+    );
+    expect(result).toEqual(body);
+  });
+
+  it("throws a Japanese error message on failure", async () => {
+    mockFetch.mockResolvedValue({ ok: false, status: 500 });
+
+    await expect(renameTrack(renameInput)).rejects.toThrow("曲データの書き換えに失敗しました");
   });
 });

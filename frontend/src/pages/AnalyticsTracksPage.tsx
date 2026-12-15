@@ -3,18 +3,33 @@ import { Link } from "react-router-dom";
 import { fetchTrackUsage, type TrackUsage } from "../features/analytics/api";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { Pencil } from "lucide-react";
+import { TrackEditDialog } from "../features/analytics/components/TrackEditDialog";
 
 export default function AnalyticsTracksPage() {
   const [usage, setUsage] = useState<TrackUsage[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<TrackUsage | null>(null);
+  const [notice, setNotice] = useState("");
 
-  useEffect(() => {
-    fetchTrackUsage()
+  function load() {
+    return fetchTrackUsage()
       .then(setUsage)
       .catch((err) => setError(err instanceof Error ? err.message : "エラーが発生しました"))
       .finally(() => setLoading(false));
+  }
+
+  useEffect(() => {
+    void load();
   }, []);
+
+  function handleRenamed(message: string) {
+    setEditing(null);
+    setNotice(message);
+    void load();
+  }
 
   if (loading) {
     return (
@@ -33,8 +48,16 @@ export default function AnalyticsTracksPage() {
       </Link>
       <h2 className="mb-1 mt-2 text-xl font-bold">曲の使用回数</h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        あなたのセットリスト全体での曲ごとの使用回数
+        {
+          "あなたのセットリスト全体での曲ごとの使用回数。鉛筆ボタンから曲名・作者名の修正や、同じ曲の統合ができます"
+        }
       </p>
+
+      {notice && (
+        <Alert role="status" className="mb-4">
+          <AlertDescription>{notice}</AlertDescription>
+        </Alert>
+      )}
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -63,9 +86,28 @@ export default function AnalyticsTracksPage() {
                 )}
               </div>
               <span className="shrink-0 text-base font-bold tabular-nums">{u.count}回</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                aria-label={`「${u.title}」を直す`}
+                onClick={() => setEditing(u)}
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </Button>
             </li>
           ))}
         </ol>
+      )}
+
+      {editing && (
+        <TrackEditDialog
+          target={editing}
+          tracks={usage}
+          onClose={() => setEditing(null)}
+          onRenamed={handleRenamed}
+        />
       )}
     </div>
   );

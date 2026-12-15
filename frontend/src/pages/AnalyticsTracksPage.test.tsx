@@ -1,16 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { renderWithProviders, screen } from "../test-utils";
+import { renderWithProviders, screen, userEvent } from "../test-utils";
 import AnalyticsTracksPage from "./AnalyticsTracksPage";
-import { fetchTrackUsage } from "../features/analytics/api";
+import { fetchTrackUsage, previewTrackRename, renameTrack } from "../features/analytics/api";
 
 vi.mock("../features/analytics/api", () => ({
   fetchTrackUsage: vi.fn(),
+  previewTrackRename: vi.fn(),
+  renameTrack: vi.fn(),
 }));
 
 const mockFetchTrackUsage = vi.mocked(fetchTrackUsage);
+const mockPreview = vi.mocked(previewTrackRename);
+const mockRename = vi.mocked(renameTrack);
 
 beforeEach(() => {
   mockFetchTrackUsage.mockReset();
+  mockPreview.mockReset();
+  mockRename.mockReset();
 });
 
 describe("AnalyticsTracksPage", () => {
@@ -68,5 +74,52 @@ describe("AnalyticsTracksPage", () => {
     renderWithProviders(<AnalyticsTracksPage />);
 
     expect(screen.getByRole("status", { name: "読み込み中" })).toBeInTheDocument();
+  });
+
+  it("opens the edit dialog for a track", async () => {
+    mockFetchTrackUsage.mockResolvedValue([{ title: "Song A", artist: "DJ X", count: 3 }]);
+    const user = userEvent.setup();
+    renderWithProviders(<AnalyticsTracksPage />);
+
+    await user.click(await screen.findByRole("button", { name: "「Song A」を直す" }));
+
+    expect(screen.getByRole("dialog", { name: "曲データを直す" })).toBeInTheDocument();
+    expect(screen.getByLabelText("曲名")).toHaveValue("Song A");
+  });
+
+  it("closes the dialog on cancel", async () => {
+    mockFetchTrackUsage.mockResolvedValue([{ title: "Song A", artist: "DJ X", count: 3 }]);
+    const user = userEvent.setup();
+    renderWithProviders(<AnalyticsTracksPage />);
+
+    await user.click(await screen.findByRole("button", { name: "「Song A」を直す" }));
+    await user.click(screen.getByRole("button", { name: "キャンセル" }));
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("reloads the ranking and shows the result after rewriting", async () => {
+    mockFetchTrackUsage
+      .mockResolvedValueOnce([{ title: "Sogn A", artist: "DJ X", count: 1 }])
+      .mockResolvedValueOnce([{ title: "Song A", artist: "DJ X", count: 1 }]);
+    mockPreview.mockResolvedValue({ setlists: [{ id: "s1", name: "Set", status: "draft" }] });
+    mockRename.mockResolvedValue({
+      updated: [{ id: "s1", name: "Set", status: "draft" }],
+      conflicts: [],
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<AnalyticsTracksPage />);
+
+    await user.click(await screen.findByRole("button", { name: "「Sogn A」を直す" }));
+    await user.clear(screen.getByLabelText("曲名"));
+    await user.type(screen.getByLabelText("曲名"), "Song A");
+    await user.click(screen.getByRole("button", { name: "確認へ" }));
+    await user.click(await screen.findByRole("button", { name: "書き換える" }));
+
+    expect(await screen.findByText("Song A")).toBeInTheDocument();
+    expect(screen.queryByText("Sogn A")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1件のセットリストを書き換えました");
+    expect(mockFetchTrackUsage).toHaveBeenCalledTimes(2);
   });
 });
