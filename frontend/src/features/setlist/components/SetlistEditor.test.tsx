@@ -470,12 +470,12 @@ describe("SetlistEditor", () => {
     expect(await screen.findByLabelText("セットリスト名")).toBeInTheDocument();
   });
 
-  it("renders the image import button", async () => {
+  it("renders the bulk import button", async () => {
     mockFetchSetlist.mockResolvedValue(buildSetlist());
     renderWithProviders(<SetlistEditor id="s1" />);
     await screen.findByLabelText("セットリスト名");
 
-    expect(screen.getByRole("button", { name: "画像から追加" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "まとめて取り込む" })).toBeInTheDocument();
   });
 
   it("adds tracks from image import", async () => {
@@ -488,13 +488,15 @@ describe("SetlistEditor", () => {
     renderWithProviders(<SetlistEditor id="s1" />);
     await screen.findByLabelText("セットリスト名");
 
-    await user.click(screen.getByRole("button", { name: "画像から追加" }));
+    await user.click(screen.getByRole("button", { name: "まとめて取り込む" }));
+    await user.click(screen.getByRole("tab", { name: "画像" }));
     const input = screen.getByLabelText("プレイリスト画像");
     const file = new File([new Uint8Array(10)], "test.png", { type: "image/png" });
     await user.upload(input, file);
+    await user.click(await screen.findByRole("button", { name: /曲を追加$/ }));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("2曲を読み取りました");
+      expect(toast.success).toHaveBeenCalledWith("2曲を追加しました");
     });
     expect(screen.getByDisplayValue("Track A")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Track B")).toBeInTheDocument();
@@ -519,13 +521,15 @@ describe("SetlistEditor", () => {
     renderWithProviders(<SetlistEditor id="s1" />);
     await screen.findByLabelText("セットリスト名");
 
-    await user.click(screen.getByRole("button", { name: "画像から追加" }));
+    await user.click(screen.getByRole("button", { name: "まとめて取り込む" }));
+    await user.click(screen.getByRole("tab", { name: "画像" }));
     const input = screen.getByLabelText("プレイリスト画像");
     const file = new File([new Uint8Array(10)], "test.png", { type: "image/png" });
     await user.upload(input, file);
+    await user.click(await screen.findByRole("button", { name: /曲を追加$/ }));
 
     await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith("1曲を読み取りました");
+      expect(toast.success).toHaveBeenCalledWith("1曲を追加しました");
     });
 
     await user.click(screen.getByRole("button", { name: "保存" }));

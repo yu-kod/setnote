@@ -1,5 +1,46 @@
 import { test, expect, mockApi, signIn } from "./fixtures";
 import type { Page } from "@playwright/test";
+import {
+  buildPdb,
+  TABLE,
+  trackRow,
+  artistRow,
+  historyPlaylistRow,
+  historyEntryRow,
+} from "../src/test-utils/rekordboxPdb";
+
+/** 2曲の演奏履歴を1つだけ持つ export.pdb。 */
+function demoExportPdb() {
+  return buildPdb([
+    {
+      type: TABLE.tracks,
+      pages: [
+        {
+          rows: [
+            { bytes: trackRow({ id: 1, artistId: 10, title: "ロキ" }) },
+            { bytes: trackRow({ id: 2, artistId: 10, title: "いーあるふぁんくらぶ" }) },
+          ],
+        },
+      ],
+    },
+    { type: TABLE.artists, pages: [{ rows: [{ bytes: artistRow({ id: 10, name: "みきとP" }) }] }] },
+    {
+      type: TABLE.historyPlaylists,
+      pages: [{ rows: [{ bytes: historyPlaylistRow({ id: 1, name: "HISTORY 001" }) }] }],
+    },
+    {
+      type: TABLE.historyEntries,
+      pages: [
+        {
+          rows: [
+            { bytes: historyEntryRow({ trackId: 1, playlistId: 1, index: 1 }) },
+            { bytes: historyEntryRow({ trackId: 2, playlistId: 1, index: 2 }) },
+          ],
+        },
+      ],
+    },
+  ]);
+}
 
 /**
  * スマホ表示・PC表示でレイアウトが壊れていないことを確認する。
@@ -165,5 +206,36 @@ test.describe("公開ページの曲リストの揃い", () => {
     await expect(page.getByRole("dialog")).toBeHidden();
 
     expect(new Set(await leftEdges(page, (n) => `テスト楽曲 ${n}`)).size).toBe(1);
+  });
+});
+
+test.describe("編集画面の「まとめて取り込む」", () => {
+  test("ダイアログが画面の幅に収まり、export.pdb の演奏履歴を取り込める", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/setlists/demo/edit");
+    await page.getByRole("button", { name: "まとめて取り込む" }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("tab", { name: "プレイリスト" })).toBeVisible();
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+
+    await dialog.getByRole("tab", { name: "演奏履歴" }).click();
+    await dialog.getByLabel("rekordbox のファイル").setInputFiles({
+      name: "export.pdb",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from(demoExportPdb()),
+    });
+    await dialog.getByRole("button", { name: /HISTORY 001/ }).click();
+    await expect(
+      dialog.getByRole("list", { name: "取り込む曲" }).getByRole("listitem")
+    ).toHaveCount(2);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+    await dialog.getByRole("button", { name: "2曲を追加" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator('input[value="ロキ"]')).toHaveCount(1);
   });
 });
