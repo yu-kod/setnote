@@ -12,12 +12,16 @@ export class ApiError extends Error {
 }
 
 /**
- * アクセストークンを付けて GET する共通処理。
+ * アクセストークンを付けてリクエストする共通処理。
  * 401 のときはセッションを破棄してログイン画面へ誘導する。
  */
-export async function authorizedGet<T>(path: string, errorMessage: string): Promise<T> {
+async function authorizedRequest<T>(
+  path: string,
+  errorMessage: string,
+  init: { method: "GET" } | { method: "POST"; body: string }
+): Promise<T> {
   const res = await fetch(path, {
-    method: "GET",
+    ...init,
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${localStorage.getItem(TOKEN_KEY) ?? ""}`,
@@ -33,4 +37,12 @@ export async function authorizedGet<T>(path: string, errorMessage: string): Prom
   }
 
   return res.json() as Promise<T>;
+}
+
+export function authorizedGet<T>(path: string, errorMessage: string): Promise<T> {
+  return authorizedRequest<T>(path, errorMessage, { method: "GET" });
+}
+
+export function authorizedPost<T>(path: string, body: unknown, errorMessage: string): Promise<T> {
+  return authorizedRequest<T>(path, errorMessage, { method: "POST", body: JSON.stringify(body) });
 }
