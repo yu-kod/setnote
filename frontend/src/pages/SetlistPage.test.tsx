@@ -623,7 +623,8 @@ describe("SetlistPage 一覧表示", () => {
     await renderAndOpenGuide();
 
     const dialog = await screen.findByRole("dialog", { name: "一覧表示にしました" });
-    expect(dialog).toHaveTextContent("ブラウザの戻る");
+    // 編集画面から直接来ることもあるため、戻り先は「前の画面」とだけ伝える。
+    expect(dialog).toHaveTextContent("前の画面に戻ります");
   });
 
   // 一覧表示はスクショして共有するための表示なので、スクロールが出たら意味がない。

@@ -252,16 +252,18 @@ export function SetlistEditor({ id }: { id: string }) {
   }
 
   // X などに貼るためのプレーンテキスト。保存前の編集内容もそのまま反映する。
+  function shareText(listedTracks: Track[]) {
+    return buildTracklistText({
+      name: form.name.trim(),
+      eventName: toNullable(form.eventName),
+      eventDate: toNullable(form.eventDate),
+      publicUrl: status === "published" ? publicUrl : null,
+      tracks: listedTracks,
+    });
+  }
+
   async function handleCopyTracklist() {
-    await navigator.clipboard.writeText(
-      buildTracklistText({
-        name: form.name.trim(),
-        eventName: toNullable(form.eventName),
-        eventDate: toNullable(form.eventDate),
-        publicUrl: status === "published" ? publicUrl : null,
-        tracks,
-      })
-    );
+    await navigator.clipboard.writeText(shareText(tracks));
     toast.success("曲順をコピーしました");
   }
 
@@ -312,6 +314,34 @@ export function SetlistEditor({ id }: { id: string }) {
             </Link>
           </Button>
           */}
+        </div>
+      )}
+
+      {/* 公開後の流れ（見え方を確かめる → 一覧表示をスクショする → X に投稿する）の順に並べる。
+          ページ内遷移にして、ブラウザの戻るでこの画面に帰って来られるようにする。 */}
+      {status === "published" && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" className="flex-1" asChild>
+            <Link to={`/s/${id}`}>公開ページを開く</Link>
+          </Button>
+          <Button variant="outline" size="sm" className="flex-1" asChild>
+            <Link to={`/s/${id}?view=list`}>一覧表示を開く</Link>
+          </Button>
+          <Button variant="outline" size="sm" className="flex-1" asChild>
+            {/* 曲順は一覧表示のスクショで見せるので、本文はセットリスト名とURLまでにする。 */}
+            <a
+              href={`https://x.com/intent/tweet?text=${encodeURIComponent(shareText([]))}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Xに投稿
+            </a>
+          </Button>
+          {dirty && (
+            <p className="w-full text-xs text-muted-foreground">
+              未保存の変更は公開ページに反映されていません
+            </p>
+          )}
         </div>
       )}
 

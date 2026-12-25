@@ -239,3 +239,32 @@ test.describe("編集画面の「まとめて取り込む」", () => {
     await expect(page.locator('input[value="ロキ"]')).toHaveCount(1);
   });
 });
+
+test.describe("編集画面から共有までの導線", () => {
+  test("一覧表示を開き、戻るで編集画面に帰って来られる", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/setlists/demo/edit");
+    await expect(page.getByRole("link", { name: "Xに投稿" })).toBeVisible();
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+    await page.getByRole("link", { name: "一覧表示を開く" }).click();
+    await page.getByRole("button", { name: "閉じる" }).click();
+    await expect(page.locator("ol > li")).toHaveCount(12);
+
+    await page.goBack();
+    await expect(page.getByRole("link", { name: "Xに投稿" })).toBeVisible();
+  });
+
+  // 未保存のまま見に行っても、編集内容は端末に退避されていて戻ったときに復元できる。
+  test("未保存の編集は、公開ページから戻ったあとに復元できる", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/setlists/demo/edit");
+    await page.getByLabel("セットリスト名").fill("書きかけの名前");
+    await page.getByRole("link", { name: "公開ページを開く" }).click();
+    await expect(page.locator("ol > li")).toHaveCount(12);
+
+    await page.goBack();
+    await page.getByRole("button", { name: "復元する" }).click();
+    await expect(page.getByLabel("セットリスト名")).toHaveValue("書きかけの名前");
+  });
+});

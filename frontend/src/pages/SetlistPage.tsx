@@ -225,7 +225,7 @@ export default function SetlistPage() {
               <DialogHeader>
                 <DialogTitle>一覧表示にしました</DialogTitle>
                 <DialogDescription>
-                  ブラウザの戻る（スマートフォンなら戻るジェスチャー）で通常表示に戻ります。
+                  ブラウザの戻る（スマートフォンなら戻るジェスチャー）で前の画面に戻ります。
                   この案内を閉じると画面にはセットリストだけが残るので、そのままスクリーンショットを撮って共有できます。
                 </DialogDescription>
               </DialogHeader>
