@@ -316,8 +316,7 @@ describe("SetlistEditor", () => {
     await waitFor(() => {
       expect(toast.success).toHaveBeenCalledWith("公開しました");
     });
-    expect(screen.getByLabelText("公開URL")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "非公開にする" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "公開中..." })).not.toBeInTheDocument();
   });
 
   it("shows an error toast when publishing fails", async () => {
@@ -335,16 +334,6 @@ describe("SetlistEditor", () => {
     });
   });
 
-  it("shows the public URL and unpublish button when published", async () => {
-    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
-    renderWithProviders(<SetlistEditor id="s1" />);
-
-    await screen.findByLabelText("セットリスト名");
-    expect(screen.getByRole("button", { name: "非公開にする" })).toBeInTheDocument();
-    const urlInput = screen.getByLabelText("公開URL") as HTMLInputElement;
-    expect(urlInput.value).toContain("/s/s1");
-  });
-
   it("unpublishes and shows a success toast", async () => {
     mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
     let resolveUnpublish: (v: Setlist) => void = () => {};
@@ -357,6 +346,7 @@ describe("SetlistEditor", () => {
     renderWithProviders(<SetlistEditor id="s1" />);
     await screen.findByLabelText("セットリスト名");
 
+    await user.click(screen.getByRole("button", { name: "共有" }));
     await user.click(screen.getByRole("button", { name: "非公開にする" }));
 
     expect(screen.getByRole("button", { name: "処理中..." })).toBeInTheDocument();
@@ -377,30 +367,12 @@ describe("SetlistEditor", () => {
     renderWithProviders(<SetlistEditor id="s1" />);
     await screen.findByLabelText("セットリスト名");
 
+    await user.click(screen.getByRole("button", { name: "共有" }));
     await user.click(screen.getByRole("button", { name: "非公開にする" }));
 
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("非公開に失敗しました");
     });
-  });
-
-  it("copies the public URL to the clipboard", async () => {
-    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", {
-      value: { writeText },
-      configurable: true,
-    });
-    renderWithProviders(<SetlistEditor id="s1" />);
-    await screen.findByLabelText("セットリスト名");
-
-    await user.click(screen.getByRole("button", { name: "コピー" }));
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/s/s1"));
-    });
-    expect(toast.success).toHaveBeenCalledWith("コピーしました");
   });
 
   it("deletes the setlist after confirming and navigates to the dashboard", async () => {
@@ -788,23 +760,6 @@ describe("SetlistEditor 曲順のテキストコピー", () => {
     expect(toast.success).toHaveBeenCalledWith("曲順をコピーしました");
   });
 
-  it("includes the public url once the setlist is published", async () => {
-    mockFetchSetlist.mockResolvedValue(
-      buildSetlist({ name: "Friday Night Set", status: "published", tracks })
-    );
-    const user = userEvent.setup();
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    renderWithProviders(<SetlistEditor id="s1" />);
-    await screen.findByLabelText("セットリスト名");
-
-    await user.click(screen.getByRole("button", { name: "曲順をテキストでコピー" }));
-
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(expect.stringContaining("/s/s1"));
-    });
-  });
-
   it("copies the edits made since the last save", async () => {
     mockFetchSetlist.mockResolvedValue(buildSetlist({ name: "Friday Night Set", tracks }));
     const user = userEvent.setup();
@@ -1005,62 +960,104 @@ describe("SetlistEditor 未保存の下書き", () => {
   });
 });
 
-describe("SetlistEditor 公開後の導線", () => {
-  it("links to the public page and its list view once published", async () => {
-    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
-    renderWithProviders(<SetlistEditor id="s1" />);
+describe("SetlistEditor 共有", () => {
+  const published = buildSetlist({
+    status: "published",
+    name: "Friday Night Set",
+    eventName: "Summer Fes",
+    eventDate: "2026-08-05",
+    tracks: [
+      {
+        id: "t1",
+        title: "Track One",
+        artist: "Artist A",
+        songLink: "",
+        source: "",
+        customFields: [],
+        groupId: null,
+      },
+    ],
+  });
+  const publicUrl = `${window.location.origin}/s/s1`;
 
-    expect(await screen.findByRole("link", { name: "公開ページを開く" })).toHaveAttribute(
+  async function openShare() {
+    mockFetchSetlist.mockResolvedValue(published);
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderWithProviders(<SetlistEditor id="s1" />);
+    await user.click(await screen.findByRole("button", { name: "共有" }));
+    const dialog = await screen.findByRole("dialog", { name: "共有" });
+    return { user, writeText, dialog };
+  }
+
+  it("links to the public page and its list view", async () => {
+    const { dialog } = await openShare();
+
+    expect(within(dialog).getByRole("link", { name: "公開ページ" })).toHaveAttribute(
       "href",
       "/s/s1"
     );
-    expect(screen.getByRole("link", { name: "一覧表示を開く" })).toHaveAttribute(
+    expect(within(dialog).getByRole("link", { name: "一覧表示（スクショ用）" })).toHaveAttribute(
       "href",
       "/s/s1?view=list"
     );
   });
 
+  it.each([
+    ["URL", /^URL/, publicUrl, "URLをコピーしました"],
+    [
+      "投稿文",
+      /^投稿文/,
+      `Friday Night Set\nSummer Fes / 2026/8/5\n\n${publicUrl}`,
+      "投稿文をコピーしました",
+    ],
+    [
+      "曲順",
+      /^曲順/,
+      `Friday Night Set\nSummer Fes / 2026/8/5\n\n1. Track One — Artist A\n\n${publicUrl}`,
+      "曲順をコピーしました",
+    ],
+  ])("copies the %s", async (_label, name, text, message) => {
+    const { user, writeText, dialog } = await openShare();
+
+    await user.click(within(dialog).getByRole("button", { name }));
+
+    expect(writeText).toHaveBeenCalledWith(text);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(message));
+  });
+
   // 公開ページは保存済みの内容しか映さないため、食い違ったまま共有しないよう知らせる。
   it("warns that unsaved edits are not on the public page yet", async () => {
-    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
+    const { user, dialog } = await openShare();
+    const warning = "未保存の変更は公開ページに反映されていません";
+    expect(within(dialog).queryByText(warning)).not.toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByLabelText("セットリスト名"), "!");
+    await user.click(screen.getByRole("button", { name: "共有" }));
+
+    expect(await screen.findByText(warning)).toBeInTheDocument();
+  });
+
+  it("opens by itself right after publishing", async () => {
+    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "draft" }));
+    mockUpdateSetlist.mockResolvedValue(buildSetlist());
+    mockPublishSetlist.mockResolvedValue(buildSetlist({ status: "published" }));
     const user = userEvent.setup();
     renderWithProviders(<SetlistEditor id="s1" />);
-    await screen.findByLabelText("セットリスト名");
-    const warning = "未保存の変更は公開ページに反映されていません";
-    expect(screen.queryByText(warning)).not.toBeInTheDocument();
 
-    await user.type(screen.getByLabelText("セットリスト名"), "!");
+    await user.click(await screen.findByRole("button", { name: "公開する" }));
 
-    expect(screen.getByText(warning)).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "共有" })).toBeInTheDocument();
   });
 
-  it("opens X with the set name, event and public url already filled in", async () => {
-    mockFetchSetlist.mockResolvedValue(
-      buildSetlist({
-        status: "published",
-        name: "B2B & Friends #1",
-        eventName: "Summer Fes",
-        eventDate: "2026-08-05",
-      })
-    );
-    renderWithProviders(<SetlistEditor id="s1" />);
+  it("keeps the tracklist copy on the page only until published", async () => {
+    const { user } = await openShare();
+    await user.keyboard("{Escape}");
 
-    const link = await screen.findByRole("link", { name: "Xに投稿" });
-    const href = new URL(link.getAttribute("href")!);
-    expect(href.hostname).toBe("x.com");
-    expect(href.searchParams.get("text")).toBe(
-      `B2B & Friends #1\nSummer Fes / 2026/8/5\n\n${window.location.origin}/s/s1`
-    );
-    expect(link).toHaveAttribute("target", "_blank");
-  });
-
-  it("offers none of these before the setlist is published", async () => {
-    mockFetchSetlist.mockResolvedValue(buildSetlist({ status: "draft" }));
-    renderWithProviders(<SetlistEditor id="s1" />);
-    await screen.findByLabelText("セットリスト名");
-
-    for (const name of ["公開ページを開く", "一覧表示を開く", "Xに投稿"]) {
-      expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
-    }
+    expect(
+      screen.queryByRole("button", { name: "曲順をテキストでコピー" })
+    ).not.toBeInTheDocument();
   });
 });

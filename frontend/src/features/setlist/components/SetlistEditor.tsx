@@ -16,7 +16,6 @@ import { matchImportedTracks } from "../importMatch";
 import { hasEmptyTitleTracks } from "../trackValidation";
 import { buildTracklistText } from "../tracklistText";
 import { loadDraft, saveDraft, clearDraft, hasUnsavedChanges, type SetlistDraft } from "../draft";
-// ImageDown はシェア画像の導線を戻すときに使う（封印中）。
 import { ClipboardList, GripVertical, Link2, Unlink2 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +40,7 @@ import NotFoundPage from "@/pages/NotFoundPage";
 import { AddTrackForm } from "./AddTrackForm";
 import { TrackImportDialog } from "./TrackImportDialog";
 import { VocadbSearch } from "./VocadbSearch";
+import { ShareDialog } from "./ShareDialog";
 import { TrackCard } from "./TrackCard";
 import { toggleGroup } from "../trackGroup";
 
@@ -71,6 +71,7 @@ export function SetlistEditor({ id }: { id: string }) {
   const [notFound, setNotFound] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [suggestions, setSuggestions] = useState<Track[]>([]);
   // 直近の保存内容。今の編集内容と突き合わせて未保存かどうかを判定する。
@@ -210,6 +211,8 @@ export function SetlistEditor({ id }: { id: string }) {
       setSavedSnapshot(currentDraft());
       const updated = await publishSetlist(id);
       setStatus(updated.status);
+      // 公開したら次は共有なので、そのまま共有ダイアログを開く。
+      setShareOpen(true);
       toast.success("公開しました");
     } catch {
       toast.error("公開に失敗しました");
@@ -223,6 +226,7 @@ export function SetlistEditor({ id }: { id: string }) {
     try {
       const updated = await unpublishSetlist(id);
       setStatus(updated.status);
+      setShareOpen(false);
       toast.success("非公開にしました");
     } catch {
       toast.error("非公開に失敗しました");
@@ -245,11 +249,6 @@ export function SetlistEditor({ id }: { id: string }) {
 
   const publicUrl = `${window.location.origin}/s/${id}`;
   const dirty = savedSnapshot !== null && hasUnsavedChanges(currentDraft(), savedSnapshot);
-
-  async function handleCopy() {
-    await navigator.clipboard.writeText(publicUrl);
-    toast.success("コピーしました");
-  }
 
   // X などに貼るためのプレーンテキスト。保存前の編集内容もそのまま反映する。
   function shareText(listedTracks: Track[]) {
@@ -287,9 +286,17 @@ export function SetlistEditor({ id }: { id: string }) {
           ← ダッシュボードへ戻る
         </Link>
         {status === "published" ? (
-          <Button variant="outline" size="sm" onClick={handleUnpublish} disabled={publishing}>
-            {publishing ? "処理中..." : "非公開にする"}
-          </Button>
+          <ShareDialog
+            id={id}
+            publicUrl={publicUrl}
+            postText={shareText([])}
+            tracklistText={shareText(tracks)}
+            dirty={dirty}
+            open={shareOpen}
+            onOpenChange={setShareOpen}
+            onUnpublish={handleUnpublish}
+            unpublishing={publishing}
+          />
         ) : (
           <Button size="sm" onClick={handlePublish} disabled={publishing || !form.name.trim()}>
             {publishing ? "公開中..." : "公開する"}
@@ -297,54 +304,10 @@ export function SetlistEditor({ id }: { id: string }) {
         )}
       </div>
 
-      {status === "published" && (
-        <div className="flex items-center gap-2">
-          <Input readOnly aria-label="公開URL" value={publicUrl} className="text-xs" />
-          <Button type="button" variant="outline" size="sm" onClick={handleCopy}>
-            コピー
-          </Button>
-          {/* シェア画像の生成は封印中。共有はセットリストの一覧表示を
-              スクリーンショットして行う方針にしたため、導線だけを閉じている。
-              生成の実装（SetlistDesigner / shareImage）とルートは残してあるので、
-              再開するときはこのブロックのコメントを外すだけでよい。
-          <Button type="button" variant="outline" size="sm" asChild>
-            <Link to={`/setlists/${id}/design`}>
-              <ImageDown className="size-4" aria-hidden="true" />
-              シェア画像
-            </Link>
-          </Button>
-          */}
-        </div>
-      )}
-
-      {/* 公開後の流れ（見え方を確かめる → 一覧表示をスクショする → X に投稿する）の順に並べる。
-          ページ内遷移にして、ブラウザの戻るでこの画面に帰って来られるようにする。 */}
-      {status === "published" && (
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" className="flex-1" asChild>
-            <Link to={`/s/${id}`}>公開ページを開く</Link>
-          </Button>
-          <Button variant="outline" size="sm" className="flex-1" asChild>
-            <Link to={`/s/${id}?view=list`}>一覧表示を開く</Link>
-          </Button>
-          <Button variant="outline" size="sm" className="flex-1" asChild>
-            {/* 曲順は一覧表示のスクショで見せるので、本文はセットリスト名とURLまでにする。 */}
-            <a
-              href={`https://x.com/intent/tweet?text=${encodeURIComponent(shareText([]))}`}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Xに投稿
-            </a>
-          </Button>
-          {dirty && (
-            <p className="w-full text-xs text-muted-foreground">
-              未保存の変更は公開ページに反映されていません
-            </p>
-          )}
-        </div>
-      )}
-
+      {/* シェア画像の生成は封印中。共有はセットリストの一覧表示を
+          スクリーンショットして行う方針にしたため、導線だけを閉じている。
+          生成の実装（SetlistDesigner / shareImage）とルート（/setlists/:id/design）は残してあるので、
+          再開するときは ShareDialog の「開く」にリンクを足す。 */}
       {pendingDraft && (
         <Alert>
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -492,10 +455,13 @@ export function SetlistEditor({ id }: { id: string }) {
         <span className="mr-auto text-xs text-muted-foreground">
           {dirty ? "未保存の変更あり" : "保存済み"}
         </span>
-        <Button type="button" variant="outline" onClick={handleCopyTracklist}>
-          <ClipboardList className="size-4" aria-hidden="true" />
-          曲順をテキストでコピー
-        </Button>
+        {/* 公開後の曲順コピーは「共有」にまとめている。 */}
+        {status !== "published" && (
+          <Button type="button" variant="outline" onClick={handleCopyTracklist}>
+            <ClipboardList className="size-4" aria-hidden="true" />
+            曲順をテキストでコピー
+          </Button>
+        )}
         <Button type="button" onClick={handleSave} disabled={saving || !form.name.trim()}>
           {saving ? "保存中..." : "保存"}
         </Button>

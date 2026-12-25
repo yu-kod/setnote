@@ -241,18 +241,31 @@ test.describe("編集画面の「まとめて取り込む」", () => {
 });
 
 test.describe("編集画面から共有までの導線", () => {
+  test("共有ダイアログが画面に収まり、中身が枠からはみ出さない", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/setlists/demo/edit");
+    await page.getByRole("button", { name: "共有" }).click();
+    const dialog = page.getByRole("dialog", { name: "共有" });
+    // 開くときの拡大アニメーションが終わってから測る。
+    await dialog.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+
+    const box = (await dialog.boundingBox())!;
+    const viewport = page.viewportSize()!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+    expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
   test("一覧表示を開き、戻るで編集画面に帰って来られる", async ({ page }) => {
     await signIn(page);
     await page.goto("/setlists/demo/edit");
-    await expect(page.getByRole("link", { name: "Xに投稿" })).toBeVisible();
-    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-
-    await page.getByRole("link", { name: "一覧表示を開く" }).click();
+    await page.getByRole("button", { name: "共有" }).click();
+    await page.getByRole("link", { name: "一覧表示（スクショ用）" }).click();
     await page.getByRole("button", { name: "閉じる" }).click();
     await expect(page.locator("ol > li")).toHaveCount(12);
 
     await page.goBack();
-    await expect(page.getByRole("link", { name: "Xに投稿" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "共有" })).toBeVisible();
   });
 
   // 未保存のまま見に行っても、編集内容は端末に退避されていて戻ったときに復元できる。
@@ -260,7 +273,8 @@ test.describe("編集画面から共有までの導線", () => {
     await signIn(page);
     await page.goto("/setlists/demo/edit");
     await page.getByLabel("セットリスト名").fill("書きかけの名前");
-    await page.getByRole("link", { name: "公開ページを開く" }).click();
+    await page.getByRole("button", { name: "共有" }).click();
+    await page.getByRole("link", { name: "公開ページ" }).click();
     await expect(page.locator("ol > li")).toHaveCount(12);
 
     await page.goBack();
